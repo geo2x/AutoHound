@@ -24,6 +24,25 @@ from autohound.utils import setup_logging
 logger = logging.getLogger(__name__)
 
 
+def _ensure_utf8_output() -> None:
+    """Make stdout/stderr tolerate non-ASCII on every platform.
+
+    The banner uses box-drawing characters and AD object names can contain any
+    Unicode. A stock Windows console defaults to a legacy code page (cp1252),
+    so printing those raises UnicodeEncodeError and crashes the tool before it
+    does anything. Reconfigure the streams to UTF-8 and replace anything that
+    still will not encode, so output degrades instead of aborting. No-op where
+    the streams do not support reconfigure (e.g. a pipe wrapper).
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 BANNER = f"""
     ___   ________  __
    /   | / ____/ / / /
@@ -133,6 +152,9 @@ def main(
         autohound --input data.json --backend grok
         autohound --input data.json --backend kimi
     """
+    # Make console output safe on Windows before printing anything non-ASCII.
+    _ensure_utf8_output()
+
     # Load environment variables
     load_dotenv()
 
