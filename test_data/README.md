@@ -1,44 +1,44 @@
 # AutoHound Test Data
 
-This folder contains sample BloodHound data for testing AutoHound's attack path analysis capabilities.
+Sample BloodHound data for testing AutoHound's attack path analysis.
 
-## 📁 Files
+## Files
 
-- **sample1_kerberoasting.json** - CORP.LOCAL domain with Kerberoasting and ACL abuse vectors
-- **sample2_delegation.json** - CONTOSO.COM domain with delegation-based attack paths
-- **sample3_acl_abuse.json** - MEGACORP.NET domain with complex ACL chains and GPO abuse
-- **HOW_TO_TEST.txt** - Comprehensive testing guide with examples
-- **AUTOHOUND_HELP.txt** - Complete CLI help output reference
+- `sample1_kerberoasting.json`: CORP.LOCAL domain with kerberoasting and ACL abuse vectors
+- `sample2_delegation.json`: CONTOSO.COM domain with delegation-based attack paths
+- `sample3_acl_abuse.json`: MEGACORP.NET domain with ACL chains and GPO abuse
+- `HOW_TO_TEST.txt`: testing guide with examples
+- `AUTOHOUND_HELP.txt`: full CLI help output
 
-## 🚀 Quick Test
+## Quick test
 
 ```bash
 cd test_data
 autohound -i sample1_kerberoasting.json -o ./reports
 ```
 
-See **HOW_TO_TEST.txt** for detailed instructions and all testing scenarios.
+See `HOW_TO_TEST.txt` for all testing scenarios.
 
-## 📊 Sample Data Details
+## Sample data
 
 ### Sample 1: Kerberoasting (CORP.LOCAL)
 - 9 objects (users, groups, computers)
-- Attack vectors: SPN-based attacks, GenericAll, WriteDacl, ForceChangePassword
-- Difficulty: ⭐⭐ (Easy-Medium)
+- Vectors: SPN-based attacks, GenericAll, WriteDacl, ForceChangePassword
+- Difficulty: easy to medium
 
 ### Sample 2: Delegation (CONTOSO.COM)
 - 9 objects
-- Attack vectors: Unconstrained delegation, constrained delegation, RBCD
-- Difficulty: ⭐⭐⭐ (Medium-Hard)
+- Vectors: unconstrained delegation, constrained delegation, RBCD
+- Difficulty: medium to hard
 
-### Sample 3: ACL Abuse (MEGACORP.NET)
-- 12 objects including GPO
-- Attack vectors: Complex ACL chains, DCSync rights, GPO modification
-- Difficulty: ⭐⭐⭐⭐ (Hard)
+### Sample 3: ACL abuse (MEGACORP.NET)
+- 12 objects including a GPO
+- Vectors: ACL chains, DCSync rights, GPO modification
+- Difficulty: hard
 
-## ⚠️ Legal Notice
+## Legal notice
 
-These are synthetic test datasets for authorized security testing only. Use AutoHound only on systems you own or have explicit written permission to test.
+These are synthetic datasets for authorized security testing only. Use AutoHound
+only on systems you own or have explicit written permission to test.
 
----
-© 2026 ACH Research Division
+Copyright (c) 2026 Gordon Prescott.
