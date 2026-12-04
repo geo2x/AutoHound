@@ -12,9 +12,29 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from autohound.constants import MAX_INGEST_FILE_BYTES
 from autohound.models import Edge, EdgeType, Graph, Node, NodeType
 
 logger = logging.getLogger(__name__)
+
+
+def _as_list(value: Any) -> list:
+    """Return value if it is a list, else an empty list.
+
+    Real BloodHound exports often use ``null`` where an empty array is
+    expected (Aces, Members, Sessions, and similar). Treating a non-list as
+    empty keeps ingestion going instead of raising on a null relationship.
+    """
+    return value if isinstance(value, list) else []
+
+
+def _as_dict(value: Any) -> dict:
+    """Return value if it is a dict, else an empty dict.
+
+    Guards against ``"Properties": null`` and similar, which would otherwise
+    raise when the code calls ``.get`` on the result.
+    """
+    return value if isinstance(value, dict) else {}
 
 
 class JsonIngestor:
@@ -29,6 +49,9 @@ class JsonIngestor:
         """
         self.file_path = Path(file_path)
         self.graph = Graph()
+        # Ingestion counters, readable after ingest() for diagnostics.
+        self.files_processed = 0
+        self.files_failed = 0
 
     def ingest(self) -> Graph:
         """
@@ -59,10 +82,24 @@ class JsonIngestor:
         return self.graph
 
     def _ingest_file(self, file_path: Path) -> None:
-        """Ingest a single JSON file."""
+        """Ingest a single JSON file.
+
+        A malformed or oversized file is logged and skipped rather than
+        aborting the whole run, so one bad file in a directory does not lose
+        the rest. Failures are counted in ``self.files_failed``.
+        """
         logger.info(f"Processing {file_path.name}...")
 
         try:
+            size = file_path.stat().st_size
+            if size > MAX_INGEST_FILE_BYTES:
+                logger.error(
+                    f"Skipping {file_path.name}: {size} bytes exceeds the "
+                    f"{MAX_INGEST_FILE_BYTES} byte ingest limit"
+                )
+                self.files_failed += 1
+                return
+
             with open(file_path, encoding='utf-8') as f:
                 data = json.load(f)
 
@@ -73,24 +110,40 @@ class JsonIngestor:
             if isinstance(data, dict):
                 if "data" in data:
                     # Modern format
-                    self._process_data_array(data["data"])
-                    if "meta" in data:
-                        self.graph.metadata.update(data["meta"])
+                    self._process_data_array(_as_list(data["data"]))
+                    meta = data.get("meta")
+                    if isinstance(meta, dict):
+                        self.graph.metadata.update(meta)
                 else:
                     # Legacy single object or custom format
                     self._process_data_array([data])
             elif isinstance(data, list):
                 # Array of objects
                 self._process_data_array(data)
+            else:
+                logger.warning(
+                    f"{file_path.name}: top-level JSON is {type(data).__name__}, "
+                    "expected object or array; nothing ingested"
+                )
+
+            self.files_processed += 1
 
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse {file_path}: {e}")
+            self.files_failed += 1
+        except OSError as e:
+            logger.error(f"Could not read {file_path}: {e}")
+            self.files_failed += 1
         except Exception as e:
             logger.error(f"Error processing {file_path}: {e}")
+            self.files_failed += 1
 
     def _process_data_array(self, data: list[dict[str, Any]]) -> None:
         """Process array of BloodHound data objects."""
         for item in data:
+            # Skip anything that is not an object (null, string, number).
+            if not isinstance(item, dict):
+                continue
             # Determine object type
             if "Properties" in item and "ObjectIdentifier" in item:
                 # Modern BloodHound CE format
@@ -101,9 +154,11 @@ class JsonIngestor:
 
     def _process_modern_format(self, item: dict[str, Any]) -> None:
         """Process modern BloodHound CE JSON format."""
-        props = item.get("Properties", {})
+        props = _as_dict(item.get("Properties"))
         object_id = item.get("ObjectIdentifier", "")
         kind = item.get("Kind", "")
+        if not isinstance(object_id, str):
+            return
 
         # Create node
         node = self._create_node_from_properties(object_id, kind, props)
@@ -112,8 +167,10 @@ class JsonIngestor:
 
         # Process relationships
         # BloodHound CE stores edges in "Aces" (ACEs), "SPNTargets", etc.
-        aces = item.get("Aces", [])
+        aces = _as_list(item.get("Aces"))
         for ace in aces:
+            if not isinstance(ace, dict):
+                continue
             edge = self._create_edge_from_ace(object_id, ace)
             if edge:
                 self.graph.add_edge(edge)
@@ -129,7 +186,7 @@ class JsonIngestor:
             self.graph.add_edge(edge)
 
         # Process group members (reverse: members -> group)
-        members = item.get("Members", [])
+        members = _as_list(item.get("Members"))
         for member in members:
             member_id = member.get("ObjectIdentifier") if isinstance(member, dict) else member
             if member_id:
@@ -141,7 +198,7 @@ class JsonIngestor:
                 self.graph.add_edge(edge)
 
         # Process local admins (admin -> computer)
-        local_admins = item.get("LocalAdmins", [])
+        local_admins = _as_list(item.get("LocalAdmins"))
         for admin in local_admins:
             admin_id = admin.get("ObjectIdentifier") if isinstance(admin, dict) else admin
             if admin_id:
@@ -153,7 +210,7 @@ class JsonIngestor:
                 self.graph.add_edge(edge)
 
         # Process sessions (user has session on computer)
-        sessions = item.get("Sessions", [])
+        sessions = _as_list(item.get("Sessions"))
         for session in sessions:
             user_id = session.get("ObjectIdentifier") if isinstance(session, dict) else session
             if user_id:
@@ -166,7 +223,7 @@ class JsonIngestor:
 
         # Process other relationship arrays
         for rel_key in ["AllowedToDelegate", "HasSIDHistory", "TrustedBy"]:
-            rel_array = item.get(rel_key, [])
+            rel_array = _as_list(item.get(rel_key))
             for target in rel_array:
                 edge_type = self._map_relationship_key(rel_key)
                 target_id = target.get("ObjectIdentifier") if isinstance(target, dict) else target
@@ -181,8 +238,10 @@ class JsonIngestor:
 
     def _process_legacy_format(self, item: dict[str, Any]) -> None:
         """Process legacy BloodHound JSON format."""
-        object_id = item.get("objectid") or item.get("ObjectID", "")
-        node_type = item.get("type", "").lower()
+        object_id = item.get("objectid") or item.get("ObjectID") or ""
+        if not isinstance(object_id, str):
+            return
+        node_type = str(item.get("type") or "").lower()
 
         # Determine NodeType
         if node_type == "user":
@@ -203,7 +262,7 @@ class JsonIngestor:
         # Create node
         node = Node(
             id=object_id,
-            name=item.get("name", "Unknown"),
+            name=str(item.get("name") or "Unknown"),
             node_type=nt,
             enabled=item.get("enabled"),
             admin_count=item.get("admincount"),
@@ -251,7 +310,7 @@ class JsonIngestor:
 
         node = Node(
             id=object_id,
-            name=props.get("name", props.get("displayname", "Unknown")),
+            name=str(props.get("name") or props.get("displayname") or "Unknown"),
             node_type=node_type,
             enabled=props.get("enabled"),
             admin_count=props.get("admincount"),
@@ -320,7 +379,7 @@ class JsonIngestor:
 
     def _mark_high_value(self, node: Node) -> None:
         """Mark high-value targets based on name and properties."""
-        name_upper = node.name.upper()
+        name_upper = (node.name or "").upper()
 
         # Domain Controllers
         if node.node_type == NodeType.COMPUTER:

@@ -9,13 +9,16 @@ to verify logic and generate commands.
 
 import json
 import logging
-import os
 from typing import Any
 
-from anthropic import Anthropic
-
-from autohound.constants import LLM_GRAPH_CONTEXT_TRUNCATION, LLM_MAX_CONTEXT_CHARS, LLM_MAX_TOKENS
+from autohound.constants import (
+    DISCOVERY_EFFORT,
+    ENRICHMENT_EFFORT,
+    LLM_GRAPH_CONTEXT_TRUNCATION,
+    LLM_MAX_CONTEXT_CHARS,
+)
 from autohound.models import AttackPath, AttackStep, EdgeType
+from autohound.reasoning.backends import AnthropicBackend, LLMBackend
 
 logger = logging.getLogger(__name__)
 
@@ -104,86 +107,30 @@ Return the enriched path in the same JSON format with added fields:
         api_key: str | None = None,
         model: str | None = None,
         max_context_chars: int = LLM_MAX_CONTEXT_CHARS,
+        backend: LLMBackend | None = None,
     ):
         """
-        Initialize LLM engine.
+        Initialize the LLM engine.
 
         Args:
-            api_key: Anthropic API key (defaults to ANTHROPIC_API_KEY env var)
-            model: Claude model to use (if None, auto-detects best available)
-            max_context_chars: Maximum characters per API call (triggers chunking if exceeded)
+            api_key: API key for the default (Claude) backend; defaults to the
+                ANTHROPIC_API_KEY env var. Ignored if ``backend`` is given.
+            model: Model id to use (if None, the backend auto-detects the best
+                available). Ignored if ``backend`` is given.
+            max_context_chars: Maximum characters per API call (triggers chunking
+                if exceeded).
+            backend: A ready-made reasoning backend (Claude, Ollama, Grok, Kimi,
+                local, …). If None, a Claude :class:`AnthropicBackend` is built
+                from ``api_key``/``model`` for backward compatibility.
         """
-        self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
-        if not self.api_key:
-            raise ValueError(
-                "Anthropic API key required. Set ANTHROPIC_API_KEY environment variable."
-            )
-
-        self.client = Anthropic(api_key=self.api_key)
+        self.backend: LLMBackend = backend or AnthropicBackend(api_key=api_key, model=model)
         self.max_context_chars = max_context_chars
+        # Exposed for CLI display and callers that inspect the active model.
+        self.model = self.backend.model
 
-        # Auto-detect best available model if not specified
-        if model:
-            self.model = model
-            logger.info(f"Using specified model: {model}")
-        else:
-            self.model = self._detect_best_model()
-            logger.info(f"Auto-detected model: {self.model}")
-
-    def _detect_best_model(self) -> str:
-        """
-        Detect the best available Claude model by querying Anthropic API.
-
-        Returns:
-            Model ID of the best available model
-        """
-        try:
-            # Fetch all models available to this API key right now
-            models = self.client.models.list()
-            available = [m.id for m in models.data]
-
-            if not available:
-                raise ValueError("no models returned from API")
-
-            # Score models by capability — higher is better
-            def score(model_id: str) -> int:
-                m = model_id.lower()
-                # penalize haiku and small models
-                if "haiku" in m:
-                    return 1
-                if "instant" in m:
-                    return 1
-                # reward by version number
-                score_val = 0
-                if "claude-4" in m or "claude-sonnet-4" in m:
-                    score_val += 100
-                if "claude-3-7" in m:
-                    score_val += 80
-                if "claude-3-5" in m:
-                    score_val += 70
-                if "claude-3" in m:
-                    score_val += 50
-                # reward sonnet over other mid tiers
-                if "sonnet" in m:
-                    score_val += 20
-                if "opus" in m:
-                    score_val += 30
-                # future proofing — any higher version numbers score high
-                import re
-                version = re.findall(r'claude-(\d+)', m)
-                if version:
-                    score_val += int(version[0]) * 25
-                return score_val
-
-            best = max(available, key=score)
-            print(f"[autohound] available models: {available}")
-            print(f"[autohound] selected: {best}")
-            return best
-
-        except Exception as e:
-            print(f"[autohound] model detection failed: {e}")
-            print("[autohound] falling back to claude-3-haiku-20240307")
-            return "claude-3-haiku-20240307"
+    def _call_model(self, system: str, user_content: str, effort: str) -> str:
+        """Delegate a single completion to the active backend."""
+        return self.backend.complete(system=system, user=user_content, effort=effort)
 
     def discover_paths(self, graph_description: str) -> list[AttackPath]:
         """
@@ -211,24 +158,11 @@ Return the enriched path in the same JSON format with added fields:
         logger.debug(f"Full prompt length: {len(prompt_content)} characters")
 
         try:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=LLM_MAX_TOKENS,
-                temperature=0.3,  # Some creativity, but not too random
+            response_text = self._call_model(
                 system=self.DISCOVERY_SYSTEM_PROMPT,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": prompt_content
-                    }
-                ]
+                user_content=prompt_content,
+                effort=DISCOVERY_EFFORT,
             )
-
-            # Extract JSON from response
-            first_block = response.content[0]
-            if not hasattr(first_block, 'text'):
-                raise ValueError("Unexpected response format from LLM")
-            response_text = first_block.text
             logger.debug(f"LLM discovery response: {response_text[:500]}...")
 
             # Parse JSON
@@ -324,32 +258,18 @@ Return the enriched path in the same JSON format with added fields:
         path_json = self._path_to_json(path)
 
         try:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=LLM_MAX_TOKENS,
-                temperature=0.0,  # No creativity, exact commands needed
-                system=self.VALIDATION_SYSTEM_PROMPT,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": (
-                            f"""Enrich this attack path with commands, ATT&CK mapping, """
-                            f"""and detection guidance:
-
-Attack Path:
-{path_json}
-
-Graph Context (for reference):
-{self._truncate_context(graph_description, LLM_GRAPH_CONTEXT_TRUNCATION)}"""
-                        )
-                    }
-                ]
+            user_content = (
+                "Enrich this attack path with commands, ATT&CK mapping, "
+                "and detection guidance:\n\n"
+                f"Attack Path:\n{path_json}\n\n"
+                "Graph Context (for reference):\n"
+                f"{self._truncate_context(graph_description, LLM_GRAPH_CONTEXT_TRUNCATION)}"
             )
-
-            first_block = response.content[0]
-            if not hasattr(first_block, 'text'):
-                raise ValueError("Unexpected response format from LLM")
-            response_text = first_block.text
+            response_text = self._call_model(
+                system=self.VALIDATION_SYSTEM_PROMPT,
+                user_content=user_content,
+                effort=ENRICHMENT_EFFORT,
+            )
             logger.debug(f"LLM enrichment response: {response_text[:500]}...")
 
             # Parse enriched path
@@ -493,7 +413,8 @@ Graph Context (for reference):
                         attack_tactic=step_dict.get("attack_tactic"),
                         attack_technique_id=step_dict.get("attack_technique_id"),
                         attack_technique_name=step_dict.get("attack_technique_name"),
-                        event_ids=step_dict.get("event_ids", []),
+                        # Models often return Event IDs as ints; normalize to str.
+                        event_ids=[str(eid) for eid in step_dict.get("event_ids", []) or []],
                         sigma_rule=step_dict.get("sigma_rule"),
                         detection_notes=step_dict.get("detection_notes"),
                         remediation=step_dict.get("remediation"),

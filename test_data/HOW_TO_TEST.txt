@@ -261,5 +261,5 @@ UNAUTHORIZED USE IS ILLEGAL:
 
 
 ═══════════════════════════════════════════════════════════════════════════════
-© 2026 Gordon Prescott — ACH Research Division. All rights reserved.
+© 2026 Gordon Prescott — ACH Research Division. MIT License.
 ═══════════════════════════════════════════════════════════════════════════════

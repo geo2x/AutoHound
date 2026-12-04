@@ -1,6 +1,6 @@
 /**
  * AutoHound — Attack Path Intelligence Engine
- * Copyright (c) 2026 Gordon Prescott. All rights reserved.
+ * Copyright (c) 2026 Gordon Prescott — MIT License.
  * ACH Research Division
  */
 

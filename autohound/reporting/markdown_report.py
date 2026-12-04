@@ -257,7 +257,8 @@ The following Tier 0 assets were identified:
             if step.event_ids or step.detection_notes:
                 sections.append("**Detection:**\n")
                 if step.event_ids:
-                    sections.append(f"- Windows Event IDs: {', '.join(step.event_ids)}")
+                    event_ids = ", ".join(str(eid) for eid in step.event_ids)
+                    sections.append(f"- Windows Event IDs: {event_ids}")
                 if step.sigma_rule:
                     sections.append(f"- Sigma Rule: `{step.sigma_rule}`")
                 if step.detection_notes:

@@ -1,56 +1,49 @@
 # AutoHound Installer
 
-**ACH Research Division**  
-Copyright (c) 2026 Gordon Prescott. All rights reserved.
+Desktop installer for AutoHound, built with Electron. It checks for Python, runs
+`pip install -e .` against the bundled app, and verifies the `autohound` command.
 
-## Building the Installer
+Copyright (c) 2026 Gordon Prescott. MIT License.
 
-### Prerequisites
-- Node.js 18+ and npm
-- Windows OS (for .exe build)
+## Prerequisites
 
-### Setup
-```powershell
+- Node.js 18 or newer, and npm.
+- Python 3.11 or newer on the machine where the installer runs (the installer
+  detects `py`, `python`, or `python3`).
+
+## Setup
+
+```bash
 cd installer
 npm install
 ```
 
-### Development
-```powershell
+## Development
+
+```bash
 npm start
 ```
 
-### Build Production Installer
-```powershell
-npm run build
+## Build an installer
+
+`npm run build` builds for the platform you run it on. To target a specific one:
+
+```bash
+npm run build:win     # Windows NSIS .exe  (run on Windows, or Linux with wine)
+npm run build:linux   # Linux AppImage
+npm run build:mac     # macOS dmg
 ```
 
-This will create `AutoHound_Setup.exe` in the `dist/` directory.
+The artifact lands in `dist/`. The Windows build produces `AutoHound_Setup.exe`.
 
-## Phase 1 Status (Current)
-✅ Full UI/UX with all 4 screens  
-✅ Berserk/ACH dark fantasy theme  
-✅ Eclipse background with particle system  
-✅ Animated progress indicators  
-✅ Custom typography (Cinzel + JetBrains Mono)  
-✅ Gold borders, crimson accents  
+## What the installer does
 
-## Phase 2 TODO (Next Session)
-⏳ Wire up actual system checks (Docker, Python, PowerShell)  
-⏳ Execute real installation commands  
-⏳ Create autohound.ico  
-⏳ Download and embed fonts locally  
-⏳ Test build process  
+1. Detects an available Python (`py`, `python`, or `python3`) and its version.
+2. Installs the bundled AutoHound package with `pip install -e .`.
+3. Verifies the install by running `autohound --version` through the detected
+   Python command.
 
-## Font Requirements
-Download these fonts and place in `assets/fonts/`:
-- Cinzel-Bold.ttf (from Google Fonts)
-- JetBrainsMono-Regular.ttf (from JetBrains)
+## Assets
 
-## Icon Requirements
-Create `assets/autohound.ico` with ACH branding (blood red, dark theme).
-
----
-
-**AutoHound** — Original work by Gordon Prescott  
-**ACH Research Division** — 2026
+The build expects `assets/autohound.ico` (Windows icon) and the bundled font in
+`assets/fonts/`. Both are present in the repo.
