@@ -7,6 +7,7 @@ Main entry point for the tool.
 """
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -174,6 +175,9 @@ def main(
 
         # Step 3: LLM analysis
         logger.info("Step 3/5: Analyzing attack paths with LLM...")
+        # Fall back to a model id from the environment (.env CLAUDE_MODEL) if the
+        # operator did not pass --model.
+        model = model or os.getenv("CLAUDE_MODEL")
         llm_backend = build_backend(
             backend=backend, model=model, api_key=api_key, base_url=base_url
         )

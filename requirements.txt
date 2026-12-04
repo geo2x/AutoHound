@@ -3,14 +3,12 @@
 
 # Core Dependencies
 neo4j>=5.14.0                    # Neo4j database driver for BloodHound data
-anthropic>=0.18.0                # Claude API for LLM reasoning
-python-dotenv>=1.0.0             # Environment variable management for API keys
-
-# CLI Framework
+anthropic>=2.0.0                 # Claude backend (Messages API, SDK 2.x)
+python-dotenv>=1.0.0             # Load API keys / config from a .env file
 click>=8.1.0                     # Command-line interface framework
 
-# MITRE ATT&CK Integration
-mitreattack-python>=3.0.0        # Official MITRE ATT&CK library
+# NOTE: OpenAI-compatible backends (Ollama, local, Grok, Kimi, OpenAI) use the
+# Python standard library only — no extra dependency required.
 
 # Testing
 pytest>=7.4.0                    # Test framework
