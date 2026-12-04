@@ -30,7 +30,7 @@ BloodHound shows you the map. AutoHound tells you the route.
 
 | File | Description |
 |------|-------------|
-| [AutoHound_Setup.exe](https://github.com/geo2x/AutoHound/releases/latest) | Full GUI installer — recommended |
+| [AutoHound_Setup.exe](https://github.com/geo2x/AutoHound/releases/latest) | Full GUI installer (recommended) |
 | [AutoHound.exe](https://github.com/geo2x/AutoHound/releases/latest) | CLI standalone |
 
 ---
@@ -41,7 +41,7 @@ BloodHound shows you the map. AutoHound tells you the route.
 1. Download and run `AutoHound_Setup.exe`
 2. The installer detects Docker, Python, and BloodHound CE automatically
 3. Enter your Anthropic API key when prompted
-4. Done — start analyzing
+4. Done. Start analyzing
 
 ### CLI
 ```bash
@@ -54,7 +54,7 @@ autohound --input ./bloodhound_data/ --output ./reports/
 
 - Windows 10/11 x64
 - Docker Desktop
-- Anthropic API key — [get one here](https://console.anthropic.com)
+- Anthropic API key ([get one here])(https://console.anthropic.com)
 - BloodHound CE (GUI installer handles this)
 
 ---
@@ -62,8 +62,8 @@ autohound --input ./bloodhound_data/ --output ./reports/
 ## Output
 
 AutoHound produces:
-- `autohound_report.md` — full attack path report with exploitation steps
-- `attack_navigator_layer.json` — MITRE ATT&CK Navigator layer
+- `autohound_report.md`: full attack path report with exploitation steps
+- `attack_navigator_layer.json`: MITRE ATT&CK Navigator layer
 
 ---
 
@@ -76,5 +76,5 @@ The authors accept no liability for unauthorized use.
 ---
 
 <p align="center">
-  © 2026 Gordon Prescott — ACH Research Division. All rights reserved.
+  © 2026 Gordon Prescott, ACH Research Division. All rights reserved.
 </p>
