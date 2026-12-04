@@ -238,8 +238,15 @@ ipcMain.handle('install-autohound', async (event) => {
   const projectDir = getProjectDir()
   console.log('[install-autohound] project dir:', projectDir)
 
+  // Use whichever Python launcher actually exists on this machine. The `py`
+  // launcher is not always present (Microsoft Store Python and many Linux and
+  // macOS setups only have `python` or `python3`), so hardcoding `py` made the
+  // install fail on those. Fall back to `py` only if detection finds nothing.
+  const pythonCmd = (await detectPythonCommand()) || 'py'
+  console.log('[install-autohound] using python command:', pythonCmd)
+
   return new Promise((resolve) => {
-    const proc = spawn('py', ['-m', 'pip', 'install', '-e', '.'], {
+    const proc = spawn(pythonCmd, ['-m', 'pip', 'install', '-e', '.'], {
       cwd: projectDir,
       shell: true
     })
@@ -310,15 +317,31 @@ ipcMain.handle('verify-autohound', async () => {
   let result = await safeExec('autohound', ['--version'], 8000)
   if (result) {
     console.log('[verify-autohound] found via autohound:', result)
-    return { 
-      success: true, 
-      version: result, 
+    return {
+      success: true,
+      version: result,
       command: 'autohound',
       pythonCmd,
       installPath: projectDir
     }
   }
-  
+
+  // Try the detected Python command first (covers python3-only machines,
+  // where neither `python` nor `py` exist).
+  if (pythonCmd) {
+    result = await safeExec(pythonCmd, ['-m', 'autohound', '--version'], 8000)
+    if (result) {
+      console.log(`[verify-autohound] found via ${pythonCmd} -m:`, result)
+      return {
+        success: true,
+        version: result,
+        command: `${pythonCmd} -m autohound`,
+        pythonCmd,
+        installPath: projectDir
+      }
+    }
+  }
+
   // Try python -m autohound
   result = await safeExec('python', ['-m', 'autohound', '--version'], 8000)
   if (result) {
