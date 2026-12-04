@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from autohound import __version__
 from autohound.ingestor import JsonIngestor, Neo4jIngestor
-from autohound.reasoning import LLMEngine
+from autohound.reasoning import BACKEND_CHOICES, LLMEngine, build_backend
 from autohound.reporting import AttackNavigatorGenerator, MarkdownReportGenerator
 from autohound.serializer import GraphSerializer
 from autohound.utils import setup_logging
@@ -77,11 +77,20 @@ def verify_authorization() -> bool:
               help='Neo4j username')
 @click.option('--neo4j-password',
               help='Neo4j password')
+@click.option('--backend', '-b',
+              type=click.Choice(BACKEND_CHOICES, case_sensitive=False),
+              default='claude',
+              help='LLM backend: claude | ollama | local | grok | kimi | openai '
+                   '(default: claude)')
+@click.option('--base-url',
+              default=None,
+              help='Override the backend base URL (e.g. a self-hosted/proxy endpoint)')
 @click.option('--api-key',
-              help='Anthropic API key (or set ANTHROPIC_API_KEY env var)')
+              help='API key for the chosen backend (or set the provider env var, '
+                   'e.g. ANTHROPIC_API_KEY / XAI_API_KEY / MOONSHOT_API_KEY)')
 @click.option('--model',
               default=None,
-              help='Claude model to use (auto-detects best available if not specified)')
+              help='Model id to use (auto-detects the newest available if not specified)')
 @click.option('--skip-auth-check',
               is_flag=True,
               help='Skip authorization verification (USE WITH CAUTION)')
@@ -96,6 +105,8 @@ def main(
     neo4j_uri: str | None,
     neo4j_user: str,
     neo4j_password: str | None,
+    backend: str,
+    base_url: str | None,
     api_key: str | None,
     model: str | None,
     skip_auth_check: bool,
@@ -114,8 +125,12 @@ def main(
         # Analyze from Neo4j database
         autohound --neo4j-uri bolt://localhost:7687 --neo4j-password pass --output ./reports
 
-        # Use specific Claude model (otherwise auto-detects best available)
-        autohound --input data.json --model claude-3-5-sonnet-20241022
+        # Use a local model via Ollama (no hosted API, no refusals)
+        autohound --input data.json --backend ollama --model llama3.1
+
+        # Use Grok or Kimi (set XAI_API_KEY / MOONSHOT_API_KEY)
+        autohound --input data.json --backend grok
+        autohound --input data.json --backend kimi
     """
     # Load environment variables
     load_dotenv()
@@ -159,10 +174,13 @@ def main(
 
         # Step 3: LLM analysis
         logger.info("Step 3/5: Analyzing attack paths with LLM...")
-        engine = LLMEngine(api_key=api_key, model=model)
+        llm_backend = build_backend(
+            backend=backend, model=model, api_key=api_key, base_url=base_url
+        )
+        engine = LLMEngine(backend=llm_backend)
 
-        # Print model being used for user visibility
-        print(f"\n[i] Using model: {engine.model}\n")
+        # Print backend + model being used for user visibility
+        print(f"\n[i] Using backend: {llm_backend.name}  |  model: {engine.model}\n")
 
         attack_paths = engine.analyze(graph_text)
 
