@@ -16,38 +16,40 @@
 
 ---
 
-## What is AutoHound?
+## What it does
 
-AutoHound reads an Active Directory graph (a **BloodHound** JSON export or a live
-**Neo4j** database), reasons over it with an LLM to surface privilege-escalation
-paths toward high-value targets like Domain Admin, scores each path, maps the
-techniques to **MITRE ATT&CK**, and writes a full Markdown report plus an ATT&CK
-Navigator layer.
+AutoHound reads an Active Directory graph from a BloodHound JSON export or a live
+Neo4j database. It finds privilege-escalation paths toward high-value targets like
+Domain Admin, scores them, maps the techniques to MITRE ATT&CK, and writes a
+Markdown report plus an ATT&CK Navigator layer you can load in the browser.
 
-> BloodHound shows you the map. AutoHound tells you the route.
+BloodHound gives you the graph. AutoHound walks it for you and tells you where the
+paths to Domain Admin are.
 
-**Bring your own model.** AutoHound is backend-agnostic — point it at Claude, a
-local model via **Ollama** or any OpenAI-compatible server (LM Studio, vLLM,
-llama.cpp), **xAI Grok**, **Moonshot Kimi**, or **OpenAI**. Offensive tooling
-shouldn't depend on a single hosted model that can refuse mid-engagement, so the
-model is a flag, not a hard dependency.
+## Pick your own model
 
----
+The model is a command-line flag, not a hard dependency. Point AutoHound at:
+
+- `claude`: Anthropic (default)
+- `ollama` or `local`: a local model via Ollama or any OpenAI-compatible server (LM Studio, vLLM, llama.cpp)
+- `grok`: xAI
+- `kimi`: Moonshot
+- `openai`: OpenAI or any `/v1` endpoint
+
+Each backend asks the provider which models it has and uses the newest one. Pin a
+specific model with `--model`.
 
 ## Features
 
-- **Two ingest paths** — BloodHound CE JSON exports (file or directory) or a live Neo4j/BloodHound database.
-- **Deterministic graph core** — parses nodes/edges, identifies high-value targets, and serializes the graph for analysis without needing an LLM to find structure.
-- **LLM attack-path reasoning** — discovery + enrichment passes produce multi-hop paths with techniques, commands, ATT&CK IDs, detection notes (Event IDs / Sigma), and remediation.
-- **Pluggable backends** — `claude`, `ollama`, `local`, `grok`, `kimi`, `openai`; each auto-detects the newest model the provider offers, or pin one with `--model`.
-- **Reports** — `autohound_report.md` (full write-up) and `attack_navigator_layer.json` (import at the MITRE ATT&CK Navigator).
-- **Cross-platform** — pure-Python CLI; runs on Linux and Windows.
-
----
+- Ingests BloodHound CE JSON (a file or a folder of files) or a live Neo4j/BloodHound database.
+- Parses the graph, flags Tier 0 / high-value targets, and serializes it for the model.
+- Runs a discovery pass for paths and an enrichment pass that adds commands, ATT&CK IDs, Event IDs, Sigma references, and remediation.
+- Writes `autohound_report.md` and `attack_navigator_layer.json`.
+- Runs on Linux and Windows. Pure Python, no compiled parts.
 
 ## Install
 
-Requires **Python 3.11+**.
+You need Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/geo2x/AutoHound.git
@@ -55,79 +57,67 @@ cd AutoHound
 pip install -e .          # or: pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and set the API key for the backend you plan to use
-(none needed for a local Ollama model).
+Copy `.env.example` to `.env` and set the key for whichever backend you use. A
+local Ollama model needs no key.
 
----
-
-## Quick Start
+## Usage
 
 ```bash
-# Analyze a BloodHound JSON export with Claude (default backend)
+# BloodHound JSON export, Claude backend
 autohound --input ./bloodhound_export.json --output ./reports
 
-# Use a LOCAL model via Ollama (no hosted API, no refusals)
+# Local model through Ollama, no hosted API in the loop
 autohound --input ./bloodhound_export.json --backend ollama --model llama3.1
 
 # Grok or Kimi (set XAI_API_KEY / MOONSHOT_API_KEY, or pass --api-key)
 autohound --input ./export.json --backend grok
 autohound --input ./export.json --backend kimi
 
-# Any OpenAI-compatible endpoint (self-hosted / proxy)
+# Any OpenAI-compatible endpoint
 autohound --input ./export.json --backend openai --base-url http://127.0.0.1:1234/v1 --model my-model
 
-# Analyze a live Neo4j / BloodHound database
+# Live Neo4j / BloodHound database
 autohound --neo4j-uri bolt://localhost:7687 --neo4j-password <pw> --output ./reports
 ```
 
-Run `autohound --help` for all options.
+`autohound --help` lists every option.
 
-### A note on backends and refusals
+### Backends and refusals
 
-Hosted models apply their own content policies. Claude's safety classifier will
-often **refuse** to generate weaponized exploitation commands, even in an
-authorized engagement — AutoHound reports this clearly and suggests switching
-backends. For reliable offensive generation in an authorized lab, run a **local
-model** (`--backend ollama`) or another provider. This is a property of the model
-you choose, not of AutoHound.
-
----
+Hosted models enforce their own content policies. Claude's safety classifier
+often declines to write weaponized exploitation commands, even for an authorized
+engagement. AutoHound reports that and points you at another backend. For
+offensive generation in a lab you control, run a local model with
+`--backend ollama`. That is a property of the model you chose, not of the tool.
 
 ## Output
 
-| File | Description |
-|------|-------------|
-| `autohound_report.md` | Full attack-path report: paths, techniques, commands, ATT&CK mapping, detection & remediation |
-| `attack_navigator_layer.json` | MITRE ATT&CK Navigator layer — import at <https://mitre-attack.github.io/attack-navigator/> |
-
----
+| File | Contents |
+|------|----------|
+| `autohound_report.md` | Paths, techniques, commands, ATT&CK mapping, detection and remediation |
+| `attack_navigator_layer.json` | Load at <https://mitre-attack.github.io/attack-navigator/> |
 
 ## Development
 
 ```bash
 pip install -e '.[dev]'
 pytest                 # 107 tests
-ruff check autohound   # lint
+ruff check autohound
 ```
 
-A Windows Electron installer lives in `installer/` for packaging a GUI build; the
-CLI above is the supported cross-platform path.
-
----
+`installer/` holds a Windows Electron installer for packaging a GUI build. The CLI
+is the supported path on every platform.
 
 ## Legal
 
-**For authorized penetration testing and red-team engagements only.** Use only on
-systems you own or have explicit written permission to test. Unauthorized use may
-violate the Computer Fraud and Abuse Act (CFAA) and equivalent laws. The authors
-accept no liability for misuse.
-
----
+Use AutoHound only on systems you own or have written permission to test.
+Unauthorized use can violate the Computer Fraud and Abuse Act and similar laws.
+The authors take no responsibility for misuse.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
 <p align="center">
-  © 2026 Gordon Prescott — ACH Research Division
+  © 2026 Gordon Prescott, ACH Research Division
 </p>
