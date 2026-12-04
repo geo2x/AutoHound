@@ -6,6 +6,12 @@ Constants and configuration values for AutoHound.
 All magic numbers and hardcoded limits are centralized here for easy tuning.
 """
 
+# Ingestor limits
+# Maximum size of a single JSON export file to load into memory, in bytes.
+# Real BloodHound exports from large domains can be large but not unbounded;
+# this guards against memory exhaustion from a corrupt or hostile file.
+MAX_INGEST_FILE_BYTES = 500 * 1024 * 1024  # 500 MB
+
 # Serializer limits
 MAX_PRIORITY_NODES = 50
 MAX_ALL_NODES = 200
